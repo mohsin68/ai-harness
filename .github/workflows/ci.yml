@@ -63,7 +63,34 @@ jobs:
           fi
           echo "BASH_BIN=$BASH_BIN" >>"$GITHUB_ENV"
 
-      - name: Shell syntax (all *.sh)
+      - name: "Confirm sha256 helpers (sha256sum / shasum / openssl)"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # install.sh prefers sha256sum, then shasum -a 256, then openssl.
+          # macOS typically has shasum (no sha256sum); fail early if none work.
+          tmp="$(mktemp "${TMPDIR:-/tmp}/ai-harness-hash.XXXXXX")"
+          printf 'hash-smoke\n' >"$tmp"
+          if command -v sha256sum >/dev/null 2>&1; then
+            tool=sha256sum
+            got="$(sha256sum "$tmp" | awk '{print $1}')"
+          elif command -v shasum >/dev/null 2>&1; then
+            tool='shasum -a 256'
+            got="$(shasum -a 256 "$tmp" | awk '{print $1}')"
+          elif command -v openssl >/dev/null 2>&1; then
+            tool='openssl dgst -sha256'
+            got="$(openssl dgst -sha256 "$tmp" | awk '{print $NF}')"
+          else
+            echo "no sha256sum, shasum, or openssl available" >&2
+            rm -f "$tmp"
+            exit 1
+          fi
+          rm -f "$tmp"
+          echo "hash tool: $tool"
+          echo "hash sample: $got"
+          [ -n "$got" ] || { echo "empty hash" >&2; exit 1; }
+
+      - name: Shell syntax (all *.sh, including tests/fixtures)
         shell: bash
         run: |
           set -euo pipefail
@@ -79,10 +106,12 @@ jobs:
           [ "$count" -gt 0 ] || { echo "no scripts found" >&2; exit 1; }
           echo "syntax ok ($count scripts)"
 
-      - name: Run tests under tests/ (auto-discovers *-test.sh)
+      - name: Run tests under tests/ (auto-discovers *-test.sh; skips fixtures/)
         shell: bash
         run: |
           set -euo pipefail
+          # Only tests/*-test.sh at the top level — fixtures under tests/fixtures/
+          # are helpers (syntax-checked above) and must not be executed as tests.
           count=0
           while IFS= read -r t; do
             [ -n "$t" ] || continue
