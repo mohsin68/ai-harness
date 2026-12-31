@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: bash init-project.sh <repo-path> [--private]
-# Never overwrites a file. --private keeps the new files out of git (for company repos).
+# Never overwrites a file. --private keeps the new files out of git (for company repos),
+# including handoff notes and decision records created later under docs/ai/.
 set -euo pipefail
 tpl="$(cd "$(dirname "$0")" && pwd)/templates"
 repo="${1:?Usage: bash init-project.sh <repo-path> [--private]}"
@@ -12,12 +13,18 @@ cd "$(git rev-parse --show-toplevel)"
 exclude="$(git rev-parse --git-path info/exclude)"
 mkdir -p "$(dirname "$exclude")"
 
+exclude_once() { # exclude_once <pattern> — append to info/exclude if not already listed
+  if [ ! -f "$exclude" ] || ! grep -qxF "$1" "$exclude"; then
+    echo "$1" >> "$exclude"
+  fi
+}
+
 add() { # add <template> <destination>
   if [ -e "$2" ]; then echo "kept existing $2"; return 0; fi
   mkdir -p "$(dirname "$2")"
   cp "$tpl/$1" "$2"
   echo "created $2"
-  if [ "$private" = "--private" ]; then echo "/$2" >> "$exclude"; fi
+  if [ "$private" = "--private" ]; then exclude_once "/$2"; fi
 }
 
 had_claude=no
@@ -28,11 +35,15 @@ add ai-check.sh scripts/ai-check.sh
 if [ "$had_claude" = no ]; then
   printf '@AGENTS.md\n' > CLAUDE.md
   echo "created CLAUDE.md"
-  if [ "$private" = "--private" ]; then echo "/CLAUDE.md" >> "$exclude"; fi
+  if [ "$private" = "--private" ]; then exclude_once "/CLAUDE.md"; fi
 else
   grep -q "@AGENTS.md" CLAUDE.md || echo "kept existing CLAUDE.md: add a line with @AGENTS.md to it if you want both"
 fi
-if [ "$private" = "--private" ]; then echo "/docs/ai/HANDOFF.md" >> "$exclude"; fi
+# Opt-in later: decision records and handoffs. Template stays in the harness until needed.
+if [ "$private" = "--private" ]; then
+  exclude_once "/docs/ai/HANDOFF.md"
+  exclude_once "/docs/ai/decisions/"
+fi
 
 hook="$(git rev-parse --git-path hooks/pre-push)"
 if [ -n "$(git config core.hooksPath || true)" ] || [ -e "$hook" ]; then
