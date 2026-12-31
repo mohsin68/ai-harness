@@ -70,6 +70,7 @@ account-synced Cursor User Rules, also paste `global/AGENTS.md` into Customize â
 | Set up or refresh project docs | `onboard-project` |
 | Vague ticket | `grill-with-docs`* |
 | New feature | `ship-feature`, plus `tdd`* |
+| Multi-file / unfamiliar feature with separate roles | `feature-workflow` (optional) |
 | Stubborn bug | `diagnosing-bugs`* |
 | Review a PR | `review-pr` |
 | UI redesign | `redesign-ui` |
@@ -79,6 +80,9 @@ account-synced Cursor User Rules, also paste `global/AGENTS.md` into Customize â
 \* Community skill, installed by `community.sh`.
 
 Subagents: `explorer` (maps code) and `reviewer` (reviews a diff in a clean context).
+`feature-workflow` is the optional explorer â†’ implementer â†’ independent reviewer path and the
+shared handoff format; it is not the community `handoff` skill. Example:
+[global/skills/feature-workflow/synthetic-feature-handoff.md](global/skills/feature-workflow/synthetic-feature-handoff.md).
 
 Vue developer? Read [REACT-FOR-VUE-DEVS.md](REACT-FOR-VUE-DEVS.md).
 

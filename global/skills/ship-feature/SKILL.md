@@ -10,3 +10,7 @@ description: Implement a feature or ticket end to end, from understanding it to 
 5. Run `bash scripts/ai-check.sh` if it exists, otherwise the project's typecheck, lint and tests.
 6. For UI, check it in the browser if you can. If you can't, list what I must check by hand.
 7. Finish with: what changed, evidence it works, what is risky, what was left out.
+
+For unfamiliar or multi-file work, the optional `feature-workflow` skill covers explorer →
+implement → independent reviewer and the handoff format. Stay on this skill alone for small,
+familiar changes.
