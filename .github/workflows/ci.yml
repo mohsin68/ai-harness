@@ -1,0 +1,96 @@
+# Shell syntax + behaviour tests for Linux and macOS.
+# No branches: filter on pull_request so stacked PRs (base != main) still run.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Select bash (macOS: system /bin/bash 3.2, not Homebrew)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            BASH_BIN=/bin/bash
+            if [ ! -x "$BASH_BIN" ]; then
+              echo "missing $BASH_BIN" >&2
+              exit 1
+            fi
+            ver="$("$BASH_BIN" -c 'printf %s.%s "${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}"')"
+            echo "macOS system bash: $BASH_BIN ($ver)"
+            case "$ver" in
+              3.2) ;;
+              *)
+                echo "expected macOS system bash 3.2, got $ver from $BASH_BIN" >&2
+                exit 1
+                ;;
+            esac
+            # Document PATH bash if Homebrew is present; tests still use /bin/bash.
+            echo "PATH bash: $(command -v bash)"
+            for brew_bash in /opt/homebrew/bin/bash /usr/local/bin/bash; do
+              if [ -x "$brew_bash" ]; then
+                echo "Homebrew bash present at $brew_bash (not used)"
+              fi
+            done
+          else
+            BASH_BIN="$(command -v bash)"
+            echo "Linux bash: $BASH_BIN ($("$BASH_BIN" --version | head -n 1))"
+          fi
+          echo "BASH_BIN=$BASH_BIN" >>"$GITHUB_ENV"
+
+      - name: Shell syntax (all *.sh)
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r script; do
+            [ -n "$script" ] || continue
+            echo "bash -n $script"
+            "$BASH_BIN" -n "$script"
+            count=$((count + 1))
+          done <<EOF
+          $(find . -type f -name '*.sh' ! -path './.git/*' | sort)
+          EOF
+          [ "$count" -gt 0 ] || { echo "no scripts found" >&2; exit 1; }
+          echo "syntax ok ($count scripts)"
+
+      - name: Run tests under tests/ (auto-discovers *-test.sh)
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r t; do
+            [ -n "$t" ] || continue
+            echo "== $BASH_BIN $t"
+            "$BASH_BIN" "$t"
+            count=$((count + 1))
+          done <<EOF
+          $(find tests -maxdepth 1 -type f -name '*-test.sh' | sort)
+          EOF
+          [ "$count" -gt 0 ] || { echo "no tests/*-test.sh files found" >&2; exit 1; }
+          echo "all tests passed ($count file(s))"
