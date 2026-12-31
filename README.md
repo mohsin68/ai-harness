@@ -18,7 +18,7 @@ Needs bash, git and Node (Windows: Git Bash or WSL).
     git clone https://github.com/mohsin68/ai-harness ~/ai-harness
     cd ~/ai-harness
     bash install.sh      # copies rules, skills and subagents; backs up what it replaces
-    bash community.sh    # optional community skills; asks before installing
+    bash community.sh    # optional third-party skills from the pinned manifest; previews, then asks
 
 For each project:
 
@@ -43,7 +43,9 @@ For Cursor, also paste `global/AGENTS.md` into User Rules.
 | Learn React from Vue | `vue-to-react` |
 | Switch tools mid-task | `handoff`* |
 
-\* Community skill, installed by `community.sh`.
+\* Third-party community skill from `community-skills.manifest.json`, installed by
+`community.sh` (not first-party content under `global/skills/`). See [COMMUNITY.md](COMMUNITY.md)
+for pins, preview/install, update, and remove.
 
 Subagents: `explorer` (maps code) and `reviewer` (reviews a diff in a clean context).
 
@@ -58,7 +60,8 @@ Read any skill before installing it: skills run with your agent's permissions.
 `community.sh` installs from, and does not copy:
 [mattpocock/skills](https://github.com/mattpocock/skills),
 [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) and
-[vuejs-ai/skills](https://github.com/vuejs-ai/skills). Each has its own license.
+[vuejs-ai/skills](https://github.com/vuejs-ai/skills). Revisions and licenses are
+recorded in `community-skills.manifest.json`.
 
 ## License
 

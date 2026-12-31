@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "installer": {
+    "npmPackage": "skills",
+    "version": "1.13.1",
+    "notes": [
+      "Pinned via npx skills@<version>. Do not use skills@latest.",
+      "Verified against `npx skills@1.13.1 --help` and vercel-labs/skills docs/commands.md: `skills add` accepts owner/repo@<semver-tag|full-commit-sha>.",
+      "`skills add` has no --dry-run flag (dry-run exists on install/sync/migrate only). Preview is done by this harness script from the manifest.",
+      "`skills add --list` lists remote skills without installing (needs network); it is optional and not used by community.sh."
+    ]
+  },
+  "scope": "global",
+  "agents": ["claude-code", "codex", "cursor"],
+  "sources": [
+    {
+      "repository": "mattpocock/skills",
+      "url": "https://github.com/mattpocock/skills",
+      "revision": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+      "tag": "v1.3.2",
+      "license": "MIT",
+      "licenseEvidence": "LICENSE at pinned revision; GitHub API license SPDX MIT.",
+      "skills": [
+        "setup-matt-pocock-skills",
+        "grill-with-docs",
+        "grilling",
+        "domain-modeling",
+        "tdd",
+        "diagnosing-bugs",
+        "handoff"
+      ]
+    },
+    {
+      "repository": "vercel-labs/agent-skills",
+      "url": "https://github.com/vercel-labs/agent-skills",
+      "revision": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "tag": null,
+      "license": "MIT",
+      "licenseEvidence": "README.md at pinned revision has a License section that says MIT. No LICENSE file in the repository root; GitHub API license field is null.",
+      "pinningNotes": "No semver-style git tags on this repository. Pin is a full commit SHA only (commit-named tags exist but are not useful version pins).",
+      "skills": [
+        "vercel-react-best-practices",
+        "vercel-composition-patterns",
+        "web-design-guidelines"
+      ]
+    },
+    {
+      "repository": "vuejs-ai/skills",
+      "url": "https://github.com/vuejs-ai/skills",
+      "revision": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+      "tag": null,
+      "license": "MIT",
+      "licenseEvidence": "LICENSE at pinned revision; GitHub API license SPDX MIT.",
+      "pinningNotes": "No git tags on this repository as of 2026-12-31. Pin is a full commit SHA only.",
+      "skills": ["vue-best-practices"]
+    }
+  ]
+}
