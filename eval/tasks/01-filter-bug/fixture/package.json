@@ -1,0 +1,8 @@
+{
+  "name": "eval-01-filter-bug",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

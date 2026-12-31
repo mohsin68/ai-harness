@@ -49,6 +49,8 @@ Subagents: `explorer` (maps code) and `reviewer` (reviews a diff in a clean cont
 
 Vue developer? Read [REACT-FOR-VUE-DEVS.md](REACT-FOR-VUE-DEVS.md).
 
+Manual baseline-vs-harness evaluation (tasks, run records, empty results): see [eval/](eval/).
+
 ## Safety
 
 Read any skill before installing it: skills run with your agent's permissions.
