@@ -49,7 +49,7 @@ For Cursor, also paste `global/AGENTS.md` into User Rules.
 Subagents: `explorer` (maps code) and `reviewer` (reviews a diff in a clean context).
 `feature-workflow` is the optional explorer → implementer → independent reviewer path and the
 shared handoff format; it is not the community `handoff` skill. Example:
-[examples/synthetic-feature-handoff.md](examples/synthetic-feature-handoff.md).
+[global/skills/feature-workflow/synthetic-feature-handoff.md](global/skills/feature-workflow/synthetic-feature-handoff.md).
 
 Vue developer? Read [REACT-FOR-VUE-DEVS.md](REACT-FOR-VUE-DEVS.md).
 

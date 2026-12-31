@@ -51,7 +51,7 @@ Use these sections. Keep each short. Mark guesses with `(?)`.
 - **Checks**: commands run and outcomes; say what was skipped.
 - **Risks** / **Open questions**: unknowns and follow-ups.
 
-If the project keeps a live note at `docs/ai/HANDOFF.md`, use this same format there. When that file should exist is project-memory policy, not this skill. See `examples/synthetic-feature-handoff.md` for a filled example.
+If the project keeps a live note at `docs/ai/HANDOFF.md`, use this same format there. When that file should exist is project-memory policy, not this skill. See `synthetic-feature-handoff.md` (next to this skill) for a filled example.
 
 ## Tool mapping
 
@@ -63,6 +63,8 @@ Same Markdown agents and skills install into each tool; only spawn mechanics dif
 | Codex | Custom agents as TOML under `~/.codex/agents/` or `.codex/agents/`; ask to spawn or let a skill request it | [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) |
 | Cursor | Custom subagents under `~/.cursor/agents/` or `.cursor/agents/`; agent can delegate | [Subagents](https://cursor.com/docs/subagents) |
 
-**Verified from those pages:** Claude Code and Cursor use Markdown agent files; Codex uses TOML (this repo's `install.sh` generates it). Skills are separate packages the agent can invoke.
+**Verified from those pages:** Claude Code and Cursor use Markdown agent files; Codex uses TOML (this repo's installer generates it). Skills are separate packages the agent can invoke.
 
-**Not fully verified here:** whether every tool enforces read-only for `explorer`/`reviewer` beyond prompt text. Claude Code documents a `tools` allowlist; Cursor documents `readonly: true`; Codex documents that custom agent files inherit the parent sandbox and that instructions alone do not create a separate read-only sandbox. Prefer a fresh reviewer context either way.
+**Read-only:** Claude Code documents a `tools` allowlist; Cursor documents `readonly: true`. Codex docs say subagents inherit the parent session sandbox/approval settings, and that `sandbox_mode` (among other session settings) in a custom agent file does not override the parent. Prompt text can ask an agent not to edit, but that is not a separate read-only sandbox. Prefer a fresh reviewer context either way.
+
+**Not fully verified here:** live spawn/delegate behaviour inside each tool.
