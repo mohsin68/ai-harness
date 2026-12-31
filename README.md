@@ -21,18 +21,25 @@ Needs bash, git and Node (Windows: Git Bash or WSL).
     bash install.sh             # install managed rules, skills and subagents
     bash community.sh           # optional community skills; asks before installing
 
-`install.sh` tracks paths it owns in `~/.ai-harness/managed-files`. Re-running is
-safe: unchanged managed files are skipped, and files you already have that differ
-from the harness (for example a personal `~/.claude/CLAUDE.md`) are left alone and
-reported as preserved. Only managed files are updated; before an update they are
-copied under `~/.ai-harness-backup/<stamp>/`.
+`install.sh` tracks paths it owns in `~/.ai-harness/managed-files`, with a
+checksum of what it last installed. Re-running is safe:
 
-    bash install.sh --uninstall          # remove managed files only
+- Unchanged managed files are skipped.
+- Files you edited after install (for example customizing `~/.claude/CLAUDE.md`)
+  are left alone and reported as preserved — the harness does not take them over.
+- Only **pristine** harness copies are updated (content still matches the
+  checksum we installed, or a known fingerprint in `global/pristine.sha256`).
+  Before an update they are copied under `~/.ai-harness-backup/<stamp>/`.
+
+    bash install.sh --uninstall          # remove pristine managed files only
     bash install.sh --list-backups       # list backup stamps
     bash install.sh --restore <stamp>    # copy a backup stamp back into $HOME
 
-Older installs that had no manifest still upgrade cleanly: identical harness
-files are claimed as managed without a new backup. If a previous run moved your
+`--uninstall` leaves user-modified managed files in place (and also copies them
+into a backup stamp). Older installs with no manifest, or with path-only
+manifest lines from an earlier revision of this installer, still upgrade:
+identical files are claimed, and untouched copies that match
+`global/pristine.sha256` receive harness updates. If a previous run moved your
 own rules aside, look under `~/.ai-harness-backup/`.
 
 For each project:
