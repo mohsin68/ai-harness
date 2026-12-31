@@ -17,7 +17,7 @@ One idea lives in one place. Link if another file needs it.
 ## Decision records
 
 Create one only when a choice is hard to reverse or easy to rediscover wrongly. Copy
-`templates/DECISION.md` from this harness to
+`DECISION.md` from this skill folder to
 `docs/ai/decisions/YYYY-MM-DD-short-slug.md`. Skip trivial or already-obvious choices.
 
 ## Keep knowledge fresh

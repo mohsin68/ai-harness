@@ -19,8 +19,8 @@ Look for (read when present):
 
 If content already lives in one of those places, update it in place or link to it. Prefer
 the harness locations (`AGENTS.md`, `docs/ai/CONTEXT.md`, `docs/ai/decisions/`) only when
-the repo has no better home yet. See `PROJECT-DOCS.md` in ai-harness for what belongs
-where, freshness rules, and `--private` / git tracking.
+the repo has no better home yet. Read `PROJECT-DOCS.md` in this skill folder for what
+belongs where, freshness rules, and `--private` / git tracking.
 
 ## Existing project
 
@@ -40,7 +40,7 @@ Do not change code or config.
    - traps and legacy patterns not to copy
    - short pointers to durable decisions (or `docs/ai/decisions/`), not full ADRs
 5. Only add a decision record when a durable choice is missing from the code and from
-   existing docs. Copy `templates/DECISION.md` from ai-harness to
+   existing docs. Copy `DECISION.md` from this skill folder to
    `docs/ai/decisions/YYYY-MM-DD-short-slug.md`. Skip if an ADR or README already covers it.
 6. Mark guesses with (?). List what you could not work out and ask me.
 
