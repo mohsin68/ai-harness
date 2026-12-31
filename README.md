@@ -7,8 +7,10 @@ Shared content lives in `global/`. Thin adapters under `adapters/` map it into e
 paths and formats; see [adapters/TOOLS.md](adapters/TOOLS.md) for supported features, limits,
 and links to official docs.
 
-**Status: early.** The install and project scripts have been tried on Linux only, and not yet
-verified inside each tool. Bug reports are welcome.
+**Status: early.** CI runs shell syntax checks and installer / `init-project.sh` tests on
+**Linux** and **macOS** (macOS uses the system `/bin/bash` 3.2, not Homebrew bash).
+**Windows** (Git Bash or WSL) is not covered by CI and is untested. Skills and subagents
+are not yet verified inside each coding tool. Bug reports are welcome.
 
 ## Why
 
@@ -17,7 +19,8 @@ plain Markdown files, and only `MODELS.md` talks about models.
 
 ## Install
 
-Needs bash, git and Node (Windows: Git Bash or WSL).
+Needs bash, git and Node. Supported in CI: Linux and macOS. Windows Git Bash / WSL may
+work but is outside the tested support boundary.
 
     git clone https://github.com/mohsin68/ai-harness ~/ai-harness
     cd ~/ai-harness
