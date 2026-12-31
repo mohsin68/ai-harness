@@ -1,0 +1,78 @@
+# One-shot / on-demand: create release-note labels and apply them to known PRs.
+# Safe to re-run (idempotent). Requires issues: write.
+name: Bootstrap release labels
+
+on:
+  workflow_dispatch:
+  # Also run once from main after this file lands, so labels exist before tagging.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/bootstrap-release-labels.yml
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  labels:
+    name: Create and apply labels
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure release-note labels exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+
+          ensure_label() {
+            name="$1"
+            color="$2"
+            desc="$3"
+            if gh api "repos/$repo/labels/$name" >/dev/null 2>&1; then
+              echo "label exists: $name"
+              gh api -X PATCH "repos/$repo/labels/$name" \
+                -f new_name="$name" -f color="$color" -f description="$desc" >/dev/null
+            else
+              echo "creating label: $name"
+              gh api -X POST "repos/$repo/labels" \
+                -f name="$name" -f color="$color" -f description="$desc" >/dev/null
+            fi
+          }
+
+          # Colours: breaking red, feature green, bug red-ish (GitHub default), docs blue, skip gray
+          ensure_label breaking "B60205" "Breaking change (pre-1.0: minor bump; 1.0+: major)"
+          ensure_label feature "0E8A16" "New feature or addition (minor bump)"
+          ensure_label bug "D73A4A" "Bug fix (patch bump)"
+          ensure_label docs "0075CA" "Documentation-only change"
+          ensure_label skip-changelog "EDEDED" "Exclude from generated release notes"
+
+      - name: Label historically merged PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+
+          apply() {
+            number="$1"
+            label="$2"
+            echo "PR #$number -> $label"
+            # Replace is safer than additive when re-running; still keep other labels if any.
+            gh api -X POST "repos/$repo/issues/$number/labels" \
+              -f "labels[]=$label" >/dev/null
+          }
+
+          # Content-based labels (see CHANGELOG / PR descriptions).
+          apply 11 docs
+          apply 12 feature
+          apply 13 feature
+          apply 14 feature
+          apply 15 feature
+          apply 16 feature
+          apply 17 feature
+          apply 19 feature
