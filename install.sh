@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Copies the global rules, skills and subagents into Claude Code, Codex and Cursor.
 # Tracks managed paths under ~/.ai-harness so reinstalls stay non-destructive.
+# Tool-specific packaging lives in adapters/; put_managed() is the only writer.
 #
 # Usage:
 #   bash install.sh                 # install or update managed files
@@ -17,12 +18,12 @@
 # the checksum we last installed, or a known checksum in global/pristine.sha256.
 # User edits are preserved on install and left in place on uninstall.
 #
-# Extension point for tool adapters: add destinations in install_all()
-# and keep put_managed() as the only writer into tool directories.
+# See adapters/TOOLS.md for supported features, limits, and official doc links.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 SRC="$ROOT/global"
+ADAPTERS_DIR="$ROOT/adapters"
 PRISTINE_FILE="$SRC/pristine.sha256"
 STATE_DIR="${AI_HARNESS_STATE_DIR:-$HOME/.ai-harness}"
 MANIFEST="$STATE_DIR/managed-files"
@@ -32,8 +33,17 @@ DRY_RUN=0
 MODE=install
 RESTORE_STAMP=
 
+# shellcheck source=adapters/common.sh
+. "$ADAPTERS_DIR/common.sh"
+# shellcheck source=adapters/claude.sh
+. "$ADAPTERS_DIR/claude.sh"
+# shellcheck source=adapters/codex.sh
+. "$ADAPTERS_DIR/codex.sh"
+# shellcheck source=adapters/cursor.sh
+. "$ADAPTERS_DIR/cursor.sh"
+
 usage() {
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 # --- hashing -----------------------------------------------------------------
@@ -105,11 +115,18 @@ dest_to_key() {
     .claude/CLAUDE.md|.codex/AGENTS.md)
       printf '%s\n' 'AGENTS.md'
       ;;
-    .claude/skills/*|.agents/skills/*)
+    .cursor/rules/ai-harness.mdc)
+      printf '%s\n' 'rules/ai-harness.mdc'
+      ;;
+    .claude/skills/*|.agents/skills/*|.cursor/skills/*)
       printf 'skills/%s\n' "$(basename "$rel")"
       ;;
-    .claude/agents/*.md|.cursor/agents/*.md)
+    .claude/agents/*.md)
       printf 'agents/%s\n' "$(basename "$rel")"
+      ;;
+    .cursor/agents/*.md)
+      base="$(basename "$rel" .md)"
+      printf 'agents/%s.cursor.md\n' "$base"
       ;;
     .codex/agents/*.toml)
       base="$(basename "$rel" .toml)"
@@ -339,9 +356,10 @@ remove_managed_path() {
   unmark_managed "$dest"
 }
 
-# --- Codex agent packaging (shared content -> tool file) ---------------------
+# --- pristine baseline generation --------------------------------------------
 
-write_codex_agent() {
+# Legacy Codex TOML (sandbox_mode + ''') so older fingerprints stay documented.
+legacy_write_codex_agent() {
   local agent="$1" out="$2" name desc
   name="$(basename "$agent" .md)"
   desc="$(sed -n 's/^description: //p' "$agent" | head -n 1)"
@@ -355,70 +373,122 @@ write_codex_agent() {
   } >"$out"
 }
 
-# --- pristine baseline generation --------------------------------------------
+# Append key/hash if not already present in file.
+pristine_add() {
+  local file="$1" key="$2" sum="$3"
+  if awk -v k="$key" -v s="$sum" '
+    NF >= 2 && $1 == k && $2 == s { found=1; exit }
+    END { exit found ? 0 : 1 }
+  ' "$file"; then
+    return 0
+  fi
+  printf '%s %s\n' "$key" "$sum" >>"$file"
+}
 
 write_pristine_file() {
-  local out="$PRISTINE_FILE" tmp skill name agent toml fp
+  local out="$PRISTINE_FILE" tmp skill name agent gen fp old
   tmp="$(mktemp "${TMPDIR:-/tmp}/ai-harness-pristine.XXXXXX")"
   {
     printf '# Known pristine fingerprints for pre-manifest and path-only upgrades.\n'
     printf '# Format: <key> <sha256>   (multiple hashes per key are allowed)\n'
     printf '# Regenerate with: bash install.sh --write-pristine\n'
-    fp="$(fingerprint "$SRC/AGENTS.md")"
-    printf 'AGENTS.md %s\n' "$fp"
-    for skill in "$SRC"/skills/*; do
-      [ -d "$skill" ] || continue
-      name="$(basename "$skill")"
-      case "$name" in .* ) continue ;; esac
-      fp="$(fingerprint "$skill")"
-      printf 'skills/%s %s\n' "$name" "$fp"
-    done
-    for agent in "$SRC"/agents/*.md; do
-      [ -f "$agent" ] || continue
-      name="$(basename "$agent" .md)"
-      fp="$(fingerprint "$agent")"
-      printf 'agents/%s.md %s\n' "$name" "$fp"
-      toml="$(mktemp "${TMPDIR:-/tmp}/ai-harness-codex.XXXXXX")"
-      write_codex_agent "$agent" "$toml"
-      fp="$(fingerprint "$toml")"
-      printf 'agents/%s.codex.toml %s\n' "$name" "$fp"
-      rm -f "$toml"
-    done
+    printf '# Keep prior hashes when packaging changes so untouched older copies still update.\n'
   } >"$tmp"
-  mv "$tmp" "$out"
+
+  # Preserve every existing fingerprint first (older Codex TOML, prior releases).
+  if [ -f "$out" ]; then
+    awk '
+      $0 ~ /^[[:space:]]*#/ { next }
+      NF >= 2 { print $1, $2 }
+    ' "$out" >>"$tmp" || true
+  fi
+
+  fp="$(fingerprint "$SRC/AGENTS.md")"
+  pristine_add "$tmp" 'AGENTS.md' "$fp"
+
+  # Cursor machine-local rule (AGENTS.md wrapped in alwaysApply frontmatter).
+  gen="$(mktemp "${TMPDIR:-/tmp}/ai-harness-rule.XXXXXX")"
+  {
+    printf '%s\n' '---'
+    printf '%s\n' 'description: ai-harness global working agreements'
+    printf '%s\n' 'alwaysApply: true'
+    printf '%s\n' '---'
+    printf '\n'
+    cat "$SRC/AGENTS.md"
+  } >"$gen"
+  fp="$(fingerprint "$gen")"
+  pristine_add "$tmp" 'rules/ai-harness.mdc' "$fp"
+  rm -f "$gen"
+
+  for skill in "$SRC"/skills/*; do
+    [ -d "$skill" ] || continue
+    name="$(basename "$skill")"
+    case "$name" in .* ) continue ;; esac
+    fp="$(fingerprint "$skill")"
+    pristine_add "$tmp" "skills/$name" "$fp"
+  done
+
+  for agent in "$SRC"/agents/*.md; do
+    [ -f "$agent" ] || continue
+    name="$(basename "$agent" .md)"
+    fp="$(fingerprint "$agent")"
+    pristine_add "$tmp" "agents/$name.md" "$fp"
+    # Cursor used to install the raw Markdown; keep that hash under .cursor.md too.
+    pristine_add "$tmp" "agents/$name.cursor.md" "$fp"
+
+    # Current Cursor adapter output (tools → readonly mapping).
+    gen="$(mktemp "${TMPDIR:-/tmp}/ai-harness-cursor-agent.XXXXXX")"
+    {
+      printf '%s\n' '---'
+      printf 'name: %s\n' "$(frontmatter_field "$agent" name)"
+      printf 'description: %s\n' "$(frontmatter_field "$agent" description)"
+      if [ -n "$(frontmatter_field "$agent" model)" ]; then
+        printf 'model: %s\n' "$(frontmatter_field "$agent" model)"
+      fi
+      if [ -n "$(frontmatter_field "$agent" readonly)" ]; then
+        printf 'readonly: %s\n' "$(frontmatter_field "$agent" readonly)"
+      elif [ -n "$(frontmatter_field "$agent" tools)" ] && tools_look_readonly "$(frontmatter_field "$agent" tools)"; then
+        printf 'readonly: true\n'
+      fi
+      if [ -n "$(frontmatter_field "$agent" is_background)" ]; then
+        printf 'is_background: %s\n' "$(frontmatter_field "$agent" is_background)"
+      fi
+      printf '%s\n' '---'
+      markdown_body "$agent"
+    } >"$gen"
+    fp="$(fingerprint "$gen")"
+    pristine_add "$tmp" "agents/$name.cursor.md" "$fp"
+    rm -f "$gen"
+
+    # Legacy Codex TOML (sandbox_mode) + current validated TOML.
+    gen="$(mktemp "${TMPDIR:-/tmp}/ai-harness-codex.XXXXXX")"
+    legacy_write_codex_agent "$agent" "$gen"
+    fp="$(fingerprint "$gen")"
+    pristine_add "$tmp" "agents/$name.codex.toml" "$fp"
+    write_codex_agent_toml "$agent" "$gen"
+    fp="$(fingerprint "$gen")"
+    pristine_add "$tmp" "agents/$name.codex.toml" "$fp"
+    rm -f "$gen"
+  done
+
+  # Stable order: header comments first, then unique key/hash lines sorted.
+  old="$(mktemp "${TMPDIR:-/tmp}/ai-harness-pristine-sort.XXXXXX")"
+  {
+    grep '^#' "$tmp" || true
+    grep -v '^#' "$tmp" | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u
+  } >"$old"
+  mv "$old" "$out"
+  rm -f "$tmp"
   say "Wrote $out"
 }
 
 # --- high-level install / uninstall ------------------------------------------
 
 install_all() {
-  local skill name agent tmp
   ensure_state_dir
-
-  put_managed "$SRC/AGENTS.md" "$HOME/.claude/CLAUDE.md" 'AGENTS.md'
-  put_managed "$SRC/AGENTS.md" "$HOME/.codex/AGENTS.md" 'AGENTS.md'
-
-  for skill in "$SRC"/skills/*; do
-    [ -d "$skill" ] || continue
-    name="$(basename "$skill")"
-    case "$name" in
-      .* ) continue ;;
-    esac
-    put_managed "$skill" "$HOME/.claude/skills/$name" "skills/$name"
-    put_managed "$skill" "$HOME/.agents/skills/$name" "skills/$name"
-  done
-
-  for agent in "$SRC"/agents/*.md; do
-    [ -f "$agent" ] || continue
-    name="$(basename "$agent" .md)"
-    put_managed "$agent" "$HOME/.claude/agents/$name.md" "agents/$name.md"
-    put_managed "$agent" "$HOME/.cursor/agents/$name.md" "agents/$name.md"
-
-    tmp="$(mktemp "${TMPDIR:-/tmp}/ai-harness-codex.XXXXXX")"
-    write_codex_agent "$agent" "$tmp"
-    put_managed "$tmp" "$HOME/.codex/agents/$name.toml" "agents/$name.codex.toml"
-    rm -f "$tmp"
-  done
+  claude_install_all
+  codex_install_all
+  cursor_install_all
 }
 
 uninstall_all() {
@@ -539,7 +609,9 @@ case "$MODE" in
     fi
     if [ "$DRY_RUN" -eq 0 ]; then
       say "Done. Managed paths are listed in $MANIFEST"
-      say "Last step: paste global/AGENTS.md into Cursor's User Rules."
+      say "Cursor: machine-local rules are in ~/.cursor/rules/ai-harness.mdc."
+      say "For account-synced User Rules, paste global/AGENTS.md in Customize → Rules."
+      say "Tool support matrix: adapters/TOOLS.md"
       say "Uninstall: bash install.sh --uninstall"
       say "Restore a backup: bash install.sh --restore <stamp>"
     fi

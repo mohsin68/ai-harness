@@ -3,6 +3,10 @@
 A small, tool-independent AI coding setup for frontend developers: one set of rules, skills
 and subagents for Claude Code, Codex and Cursor, plus a guide for Vue developers moving to React.
 
+Shared content lives in `global/`. Thin adapters under `adapters/` map it into each tool’s
+paths and formats; see [adapters/TOOLS.md](adapters/TOOLS.md) for supported features, limits,
+and links to official docs.
+
 **Status: early.** CI runs shell syntax checks and installer / `init-project.sh` tests on
 **Linux** and **macOS** (macOS uses the system `/bin/bash` 3.2, not Homebrew bash).
 **Windows** (Git Bash or WSL) is not covered by CI and is untested. Skills and subagents
@@ -53,7 +57,8 @@ For each project:
 It adds a `pre-push` hook that runs your typecheck, lint and tests, unless the repo already
 manages its hooks. Then run the `onboard-project` skill to fill in the project docs.
 
-For Cursor, also paste `global/AGENTS.md` into User Rules.
+Install writes a machine-local Cursor rule to `~/.cursor/rules/ai-harness.mdc`. For
+account-synced Cursor User Rules, also paste `global/AGENTS.md` into Customize → Rules.
 
 ## Skills
 
