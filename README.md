@@ -27,6 +27,8 @@ For each project:
 
 It adds a `pre-push` hook that runs your typecheck, lint and tests, unless the repo already
 manages its hooks. Then run the `onboard-project` skill to fill in the project docs.
+What belongs in `AGENTS.md`, `docs/ai/CONTEXT.md`, decision records and handoffs — and how
+`--private` affects git tracking — is in [PROJECT-DOCS.md](PROJECT-DOCS.md).
 
 For Cursor, also paste `global/AGENTS.md` into User Rules.
 

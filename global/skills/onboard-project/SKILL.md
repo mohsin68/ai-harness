@@ -5,6 +5,23 @@ description: Record a project's stack, structure, utils, components, TypeScript 
 
 First decide: is there real application code yet?
 
+## Discover existing docs
+
+Before writing anything, find what the repo already has and reuse it. Do not copy the same
+fact into a second file.
+
+Look for (read when present):
+
+- `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.cursor/rules/`, `CODEX.md`
+- `docs/ai/CONTEXT.md`, `docs/ai/HANDOFF.md`, `docs/ai/decisions/`
+- README, CONTRIBUTING, architecture or ADR folders (`docs/`, `adr/`, `decisions/`)
+- package.json scripts and lint/tsconfig that already state conventions
+
+If content already lives in one of those places, update it in place or link to it. Prefer
+the harness locations (`AGENTS.md`, `docs/ai/CONTEXT.md`, `docs/ai/decisions/`) only when
+the repo has no better home yet. See `PROJECT-DOCS.md` in ai-harness for what belongs
+where, freshness rules, and `--private` / git tracking.
+
 ## Existing project
 
 Do not change code or config.
@@ -21,7 +38,11 @@ Do not change code or config.
    - shared components and utils to reuse, with paths
    - the TypeScript and lint settings that change how code is written
    - traps and legacy patterns not to copy
-5. Mark guesses with (?). List what you could not work out and ask me.
+   - short pointers to durable decisions (or `docs/ai/decisions/`), not full ADRs
+5. Only add a decision record when a durable choice is missing from the code and from
+   existing docs. Copy `templates/DECISION.md` from ai-harness to
+   `docs/ai/decisions/YYYY-MM-DD-short-slug.md`. Skip if an ADR or README already covers it.
+6. Mark guesses with (?). List what you could not work out and ask me.
 
 ## New project
 
@@ -29,10 +50,12 @@ Do not change code or config.
 2. Propose packages, folder structure, strict TypeScript, ESLint, Prettier and tests.
 3. Wait for my OK before creating anything.
 4. Set up the tools with `typecheck`, `lint` and `test` scripts, and run them.
-5. Record the decisions as above.
+5. Record the decisions as above. Use a decision record only for hard-to-reverse choices.
 
 ## Always
 
 - Keep each file under about one page. Don't list every file or repeat config.
 - Update existing content instead of replacing it, and show me the diff.
 - Never read `.env` files or copy secrets into the docs.
+- Do not invent handoff fields; if `docs/ai/HANDOFF.md` exists, leave its format alone
+  unless a dedicated handoff skill says otherwise.

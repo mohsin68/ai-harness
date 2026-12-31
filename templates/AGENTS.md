@@ -1,6 +1,8 @@
 # Project rules
 
-Read `docs/ai/CONTEXT.md` before non-trivial work. If `docs/ai/HANDOFF.md` exists, read it too.
+Read `docs/ai/CONTEXT.md` before non-trivial work. If `docs/ai/HANDOFF.md` exists, read it
+too. Durable choices live in `docs/ai/decisions/` when that folder exists (see PROJECT-DOCS.md
+in ai-harness).
 
 ## Commands
 <!-- fill in: install, dev, test one file -->
