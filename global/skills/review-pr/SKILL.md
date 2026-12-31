@@ -3,9 +3,11 @@ name: review-pr
 description: Review a branch, diff or pull request for correctness, regressions, accessibility and fit with the codebase. Use when asked to review code.
 ---
 
-Do not edit code.
+Do not edit code. Re-verify yourself; do not trust the author's summary alone.
+If a handoff from `feature-workflow` is present, use it as the stated requirement, then still
+inspect the diff and callers.
 
-1. Find the intent (ticket, PR description). If there is none, ask.
+1. Find the intent (ticket, PR description, or handoff). If there is none, ask.
 2. Read the whole diff against the base branch, then the callers of what changed.
 3. Check, in this order:
    - Does it do what was asked, including edge cases?
