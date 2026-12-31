@@ -76,7 +76,8 @@ assert_not_contains "$out" "create  "
 assert_not_contains "$out" "update  "
 assert_missing "$HOME/.ai-harness-backup"
 count="$(find "$HOME/.claude/skills" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
-[ "$count" = 5 ] || fail "unexpected skill dir count: $count"
+assert_dir "$HOME/.claude/skills/feature-workflow"
+[ "$count" = 6 ] || fail "unexpected skill dir count: $count"
 pass 'idempotent reinstall'
 
 # --- 3. Unrelated skills/agents remain untouched -----------------------------
@@ -133,7 +134,9 @@ printf '\n# harness bump\n' >>"$work/harness/global/agents/explorer.md"
 # Do not regenerate pristine.sha256 — on-disk copy still matches recorded sum.
 out="$(bash "$install_sh")"
 assert_contains "$out" "update  $HOME/.claude/agents/explorer.md"
-files_equal "$work/harness/global/agents/explorer.md" "$HOME/.claude/agents/explorer.md" \
+# Claude drops the shared readonly field; Cursor keeps it.
+sed '/^readonly: true$/d' "$work/harness/global/agents/explorer.md" >"$work/expected-claude-explorer.md"
+files_equal "$work/expected-claude-explorer.md" "$HOME/.claude/agents/explorer.md" \
   || fail 'pristine managed agent was not updated'
 backup_file="$(find "$HOME/.ai-harness-backup" -type f -name explorer.md | head -n 1)"
 [ -n "$backup_file" ] || fail 'no backup of explorer.md'
