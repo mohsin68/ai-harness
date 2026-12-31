@@ -42,6 +42,18 @@ bash community.sh --preview # plan only
 bash community.sh --yes     # skip the harness confirmation (skills CLI still gets -y)
 ```
 
+`community.sh` launches the pinned skills CLI as `node <npx-cli.js> --yes skills@…`
+(via `process.execPath`), not as `npx` / `npx.cmd`. That keeps skill names and flags
+argv-exact on macOS and Linux, and avoids Windows `EINVAL` from spawning `.cmd` with
+`shell: false` after [CVE-2024-27980](https://nodejs.org/en/blog/vulnerability/april-2024-security-releases-2)
+(Node 18.20.2+ / 20.12.2+; see also the Node
+[child_process docs](https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows)
+on `.bat`/`.cmd`). If `npx-cli.js` cannot be found next to Node, the script exits with
+a clear error (set `AI_HARNESS_NPX_CLI` to override).
+
+**Windows status:** intended to work on native Windows / Git Bash with current Node;
+**not verified on a real Windows machine** in this change (only offline stubs on Linux).
+
 After install (including a partial failure):
 
 - `~/.agents/.skill-lock.json` — skills CLI lock with per-skill `commit` / `ref` / `source`

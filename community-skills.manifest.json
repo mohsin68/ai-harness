@@ -4,7 +4,8 @@
     "npmPackage": "skills",
     "version": "1.13.1",
     "notes": [
-      "Pinned via npx skills@<version>. Do not use skills@latest.",
+      "Pinned via skills@<version>. Do not use skills@latest.",
+      "community.sh runs `node <npx-cli.js> --yes skills@<version>` (process.execPath), not the npx.cmd shim, so argv stays exact and Windows avoids CVE-2024-27980 EINVAL.",
       "Verified against `npx skills@1.13.1 --help` and vercel-labs/skills docs/commands.md: `skills add` accepts owner/repo@<semver-tag|full-commit-sha>.",
       "`skills add` has no --dry-run flag (dry-run exists on install/sync/migrate only). Preview is done by this harness script from the manifest.",
       "`skills add --list` lists remote skills without installing (needs network); it is optional and not used by community.sh."

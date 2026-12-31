@@ -13,7 +13,9 @@ plain Markdown files, and only `MODELS.md` talks about models.
 
 ## Install
 
-Needs bash, git and Node (Windows: Git Bash or WSL).
+Needs bash, git and Node (Windows: Git Bash or WSL). Native Windows / Git Bash for
+`community.sh` is supported in code (runs `node npx-cli.js`, not `npx.cmd`) but has
+**not** been verified on a real Windows machine yet — see [COMMUNITY.md](COMMUNITY.md).
 
     git clone https://github.com/mohsin68/ai-harness ~/ai-harness
     cd ~/ai-harness

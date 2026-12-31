@@ -190,9 +190,12 @@ RECORD_FILE="$RECORD_FILE" \
 LOCK_FILE="$LOCK_FILE" \
 MANIFEST_PATH="$MANIFEST" \
 AI_HARNESS_SKILLS_CMD="${AI_HARNESS_SKILLS_CMD:-}" \
+AI_HARNESS_NPX_CLI="${AI_HARNESS_NPX_CLI:-}" \
+AI_HARNESS_NODE_DIR="${AI_HARNESS_NODE_DIR:-}" \
 AI_HARNESS_FAKE_PLATFORM="${AI_HARNESS_FAKE_PLATFORM:-}" \
 node <<'NODE'
 const fs = require("fs");
+const path = require("path");
 const { spawnSync } = require("child_process");
 
 const plan = JSON.parse(process.env.INSTALL_JSON);
@@ -204,12 +207,72 @@ const recordDir = process.env.RECORD_DIR;
 const manifest = JSON.parse(fs.readFileSync(process.env.MANIFEST_PATH, "utf8"));
 const platform = process.env.AI_HARNESS_FAKE_PLATFORM || process.platform;
 
-// On Windows, npm ships `npx.cmd`. spawnSync("npx", …, {shell:false}) typically
-// fails with ENOENT under Git Bash/native Node. Prefer npx.cmd on win32 and keep
-// shell:false so argv is not re-parsed (macOS/Linux quoting stays argv-exact).
-function npxCandidates() {
-  if (platform === "win32") return ["npx.cmd", "npx.exe", "npx"];
-  return ["npx"];
+// Avoid spawning npx.cmd/.bat. Since CVE-2024-27980 (Node 18.20.2+ / 20.12.2+),
+// child_process refuses .cmd/.bat with shell:false and returns EINVAL (see Node
+// child_process docs: "Spawning .bat and .cmd files on Windows"). Using shell:true
+// would re-parse args. Instead run npm's npx-cli.js with process.execPath so argv
+// stays exact on Windows, macOS, and Linux.
+function nodeInstallDir() {
+  if (process.env.AI_HARNESS_NODE_DIR) return process.env.AI_HARNESS_NODE_DIR;
+  try {
+    return path.dirname(fs.realpathSync(process.execPath));
+  } catch (_) {
+    return path.dirname(process.execPath);
+  }
+}
+
+function isNpxCliJs(filePath) {
+  try {
+    const real = fs.realpathSync(filePath);
+    return /(^|[\\/])npx-cli\.js$/i.test(real) && fs.statSync(real).isFile();
+  } catch (_) {
+    return false;
+  }
+}
+
+function resolveNpxCli() {
+  if (process.env.AI_HARNESS_NPX_CLI) {
+    const forced = path.resolve(process.env.AI_HARNESS_NPX_CLI);
+    if (isNpxCliJs(forced)) return forced;
+    return null;
+  }
+
+  const execDir = nodeInstallDir();
+  const candidates = [
+    // Official Windows Node layout: <prefix>\node.exe + <prefix>\node_modules\npm\...
+    path.join(execDir, "node_modules", "npm", "bin", "npx-cli.js"),
+    // Common Unix layout: <prefix>/bin/node + <prefix>/lib/node_modules/npm/...
+    path.join(execDir, "..", "lib", "node_modules", "npm", "bin", "npx-cli.js"),
+  ];
+
+  // When AI_HARNESS_NODE_DIR is set (tests / explicit override), only search that
+  // prefix so PATH cannot shadow a missing or stubbed install.
+  if (!process.env.AI_HARNESS_NODE_DIR) {
+    const pathEnv = process.env.PATH || "";
+    for (const dir of pathEnv.split(path.delimiter)) {
+      if (!dir) continue;
+      for (const name of ["npx", "npx.cmd", "npx.ps1"]) {
+        const candidate = path.join(dir, name);
+        try {
+          if (!fs.existsSync(candidate)) continue;
+          const real = fs.realpathSync(candidate);
+          if (isNpxCliJs(real)) candidates.push(real);
+          candidates.push(path.join(dir, "node_modules", "npm", "bin", "npx-cli.js"));
+        } catch (_) {
+          // ignore unreadable PATH entries
+        }
+      }
+    }
+  }
+
+  const seen = {};
+  for (const c of candidates) {
+    const resolved = path.resolve(c);
+    if (seen[resolved]) continue;
+    seen[resolved] = true;
+    if (isNpxCliJs(resolved)) return resolved;
+  }
+  return null;
 }
 
 function spawnArgs(command, args) {
@@ -218,6 +281,11 @@ function spawnArgs(command, args) {
     shell: false,
     env: process.env,
   });
+}
+
+function probeSpawn(info) {
+  if (!process.env.AI_HARNESS_NPX_PROBE) return;
+  fs.appendFileSync(process.env.AI_HARNESS_NPX_PROBE, JSON.stringify(info) + "\n");
 }
 
 function runSkills(args) {
@@ -229,20 +297,38 @@ function runSkills(args) {
     return spawnArgs(cmd[0], cmd.slice(1).concat(args));
   }
 
-  const npxArgs = ["--yes", installerSpec].concat(args);
-  let last = null;
-  for (const bin of npxCandidates()) {
-    last = spawnArgs(bin, npxArgs);
-    if (last.error && last.error.code === "ENOENT") continue;
-    if (process.env.AI_HARNESS_NPX_PROBE) {
-      fs.appendFileSync(
-        process.env.AI_HARNESS_NPX_PROBE,
-        JSON.stringify({ platform, bin, error: last.error ? last.error.code : null }) + "\n"
-      );
-    }
-    return last;
+  const npxCli = resolveNpxCli();
+  if (!npxCli) {
+    const msg =
+      "Could not locate npm's npx-cli.js next to this Node install. " +
+      "community.sh runs `node <npx-cli.js>` (not npx.cmd) so skill arguments stay " +
+      "exact and Windows avoids CVE-2024-27980 EINVAL from spawning .cmd with shell:false. " +
+      "Install Node.js with npm, or set AI_HARNESS_NPX_CLI to the full path of npx-cli.js.";
+    console.error(msg);
+    probeSpawn({
+      platform,
+      ok: false,
+      reason: "npx-cli-missing",
+      execPath: process.execPath,
+      nodeDir: nodeInstallDir(),
+    });
+    return {
+      error: Object.assign(new Error(msg), { code: "NPX_CLI_MISSING" }),
+      status: 1,
+    };
   }
-  return last;
+
+  const npxArgs = [npxCli, "--yes", installerSpec].concat(args);
+  probeSpawn({
+    platform,
+    ok: true,
+    command: process.execPath,
+    shell: false,
+    npxCli,
+    argvExact: true,
+    argsPreview: npxArgs.slice(0, 6),
+  });
+  return spawnArgs(process.execPath, npxArgs);
 }
 
 function readLock() {
