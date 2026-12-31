@@ -252,15 +252,11 @@ assert_not_contains "$out" "update  $HOME/.claude/CLAUDE.md"
 pass 'reinstall preserves user rule edits'
 
 # --- 14. REVIEW: pre-manifest install still receives harness updates ---------
+# Uses tests/fixtures/pre-manifest-install.sh (no git / main branch required).
 setup_mutable_harness
 rm -rf "$HOME"
 mkdir -p "$HOME"
-# Simulate main's installer (no manifest).
-old_install="$work/old-install.sh"
-git -C "$root" show main:install.sh >"$old_install"
-# Point the old script at the mutable global tree by running from harness dir
-# after swapping in a copy of main's install that uses the same relative global/.
-cp "$old_install" "$work/harness/install-old.sh"
+cp "$root/tests/fixtures/pre-manifest-install.sh" "$work/harness/install-old.sh"
 bash "$work/harness/install-old.sh" >/dev/null
 assert_missing "$HOME/.ai-harness/managed-files"
 assert_file "$HOME/.claude/agents/reviewer.md"
