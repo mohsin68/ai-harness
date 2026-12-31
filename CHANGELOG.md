@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pinned community-skills manifest, preview-before-install flow, and install recording in `community.sh` ([#16](https://github.com/mohsin68/ai-harness/pull/16)).
 - Manual-first evaluation suite under `eval/` for baseline vs harness comparison ([#12](https://github.com/mohsin68/ai-harness/pull/12)).
 - Linux and macOS CI matrix for shell syntax checks and installer / `init-project.sh` tests ([#17](https://github.com/mohsin68/ai-harness/pull/17)).
+- Semantic-versioned GitHub Releases: label-driven notes, tag workflow, and Keep a Changelog entries ([#21](https://github.com/mohsin68/ai-harness/pull/21)).
 
 ### Changed
 
