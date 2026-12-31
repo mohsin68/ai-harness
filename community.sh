@@ -190,6 +190,7 @@ RECORD_FILE="$RECORD_FILE" \
 LOCK_FILE="$LOCK_FILE" \
 MANIFEST_PATH="$MANIFEST" \
 AI_HARNESS_SKILLS_CMD="${AI_HARNESS_SKILLS_CMD:-}" \
+AI_HARNESS_FAKE_PLATFORM="${AI_HARNESS_FAKE_PLATFORM:-}" \
 node <<'NODE'
 const fs = require("fs");
 const { spawnSync } = require("child_process");
@@ -201,29 +202,89 @@ const lockFile = process.env.LOCK_FILE;
 const recordFile = process.env.RECORD_FILE;
 const recordDir = process.env.RECORD_DIR;
 const manifest = JSON.parse(fs.readFileSync(process.env.MANIFEST_PATH, "utf8"));
+const platform = process.env.AI_HARNESS_FAKE_PLATFORM || process.platform;
+
+// On Windows, npm ships `npx.cmd`. spawnSync("npx", …, {shell:false}) typically
+// fails with ENOENT under Git Bash/native Node. Prefer npx.cmd on win32 and keep
+// shell:false so argv is not re-parsed (macOS/Linux quoting stays argv-exact).
+function npxCandidates() {
+  if (platform === "win32") return ["npx.cmd", "npx.exe", "npx"];
+  return ["npx"];
+}
+
+function spawnArgs(command, args) {
+  return spawnSync(command, args, {
+    stdio: "inherit",
+    shell: false,
+    env: process.env,
+  });
+}
 
 function runSkills(args) {
-  let result;
   if (override) {
     // Split like a simple shell: honor a leading command path plus args.
     // Tests pass a single executable path or `node /path/to/mock.js`.
     const parts = override.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
     const cmd = parts.map((p) => p.replace(/^"(.*)"$/, "$1"));
-    result = spawnSync(cmd[0], cmd.slice(1).concat(args), {
-      stdio: "inherit",
-      shell: false,
-      env: process.env,
-    });
-  } else {
-    result = spawnSync("npx", ["--yes", installerSpec].concat(args), {
-      stdio: "inherit",
-      shell: false,
-      env: process.env,
-    });
+    return spawnArgs(cmd[0], cmd.slice(1).concat(args));
   }
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    process.exit(result.status == null ? 1 : result.status);
+
+  const npxArgs = ["--yes", installerSpec].concat(args);
+  let last = null;
+  for (const bin of npxCandidates()) {
+    last = spawnArgs(bin, npxArgs);
+    if (last.error && last.error.code === "ENOENT") continue;
+    if (process.env.AI_HARNESS_NPX_PROBE) {
+      fs.appendFileSync(
+        process.env.AI_HARNESS_NPX_PROBE,
+        JSON.stringify({ platform, bin, error: last.error ? last.error.code : null }) + "\n"
+      );
+    }
+    return last;
+  }
+  return last;
+}
+
+function readLock() {
+  try {
+    return JSON.parse(fs.readFileSync(lockFile, "utf8"));
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeRecord(fields) {
+  fs.mkdirSync(recordDir, { recursive: true });
+  const lock = readLock();
+  const record = {
+    recordedAt: new Date().toISOString(),
+    status: fields.status,
+    installer: manifest.installer,
+    scope: manifest.scope,
+    agents: manifest.agents,
+    sources: manifest.sources.map((src) => ({
+      repository: src.repository,
+      url: src.url || null,
+      revision: src.revision,
+      tag: src.tag || null,
+      license: src.license || null,
+      skills: src.skills,
+    })),
+    installLog: fields.installLog,
+    failedSource: fields.failedSource || null,
+    skillsCliLockPath: lockFile,
+    skillsCliLock: lock,
+  };
+  fs.writeFileSync(recordFile, JSON.stringify(record, null, 2) + "\n");
+  console.log("Recorded install summary at " + recordFile);
+  if (lock) {
+    console.log("Skills CLI lock present at " + lockFile);
+  } else {
+    console.log(
+      "Warning: skills CLI lock not found at " +
+        lockFile +
+        " (install may have used --no-lockfile or a mock)."
+    );
   }
 }
 
@@ -242,50 +303,45 @@ for (const src of plan.sources) {
   args.push("-y");
 
   console.log("→ " + sourceSpec + " (" + src.skills.join(", ") + ")");
-  runSkills(args);
+  const result = runSkills(args);
+  if (result.error || result.status !== 0) {
+    const exitCode =
+      result.error && result.error.code === "ENOENT"
+        ? 1
+        : result.status == null
+          ? 1
+          : result.status;
+    const failedSource = {
+      repository: src.repository,
+      revision: src.revision,
+      skills: src.skills,
+      exitCode,
+      error: result.error ? String(result.error.message || result.error) : null,
+    };
+    writeRecord({
+      status: installLog.length > 0 ? "partial-failure" : "failed",
+      installLog,
+      failedSource,
+    });
+    console.error(
+      "Install failed for " +
+        sourceSpec +
+        (installLog.length
+          ? " after installing " + installLog.length + " source(s); see record."
+          : ".")
+    );
+    process.exit(exitCode);
+  }
+
   installLog.push({
     repository: src.repository,
     revision: src.revision,
     skills: src.skills,
+    status: "installed",
   });
 }
 
-let lock = null;
-try {
-  lock = JSON.parse(fs.readFileSync(lockFile, "utf8"));
-} catch (_) {
-  lock = null;
-}
-
-fs.mkdirSync(recordDir, { recursive: true });
-const record = {
-  recordedAt: new Date().toISOString(),
-  installer: manifest.installer,
-  scope: manifest.scope,
-  agents: manifest.agents,
-  sources: manifest.sources.map((src) => ({
-    repository: src.repository,
-    url: src.url || null,
-    revision: src.revision,
-    tag: src.tag || null,
-    license: src.license || null,
-    skills: src.skills,
-  })),
-  installLog,
-  skillsCliLockPath: lockFile,
-  skillsCliLock: lock,
-};
-fs.writeFileSync(recordFile, JSON.stringify(record, null, 2) + "\n");
-console.log("Recorded install summary at " + recordFile);
-if (lock) {
-  console.log("Skills CLI lock present at " + lockFile);
-} else {
-  console.log(
-    "Warning: skills CLI lock not found at " +
-      lockFile +
-      " (install may have used --no-lockfile or a mock)."
-  );
-}
+writeRecord({ status: "ok", installLog, failedSource: null });
 NODE
 
 echo "Done. Third-party community skills installed at the pinned revisions above."

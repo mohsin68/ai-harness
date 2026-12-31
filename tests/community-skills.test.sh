@@ -58,9 +58,16 @@ const logPath = process.env.MOCK_SKILLS_LOG;
 if (logPath) {
   fs.appendFileSync(logPath, JSON.stringify(args) + "\n");
 }
+
+const failRepo = process.env.MOCK_FAIL_REPO || "";
+const sourceSpec = args[1] || "";
+if (failRepo && sourceSpec.indexOf(failRepo + "@") === 0) {
+  console.error("mock failure for " + sourceSpec);
+  process.exit(Number(process.env.MOCK_FAIL_CODE || 7));
+}
+
 // Mimic skills CLI global lock when adding.
 if (args[0] === "add") {
-  const sourceSpec = args[1] || "";
   const at = sourceSpec.lastIndexOf("@");
   const source = at === -1 ? sourceSpec : sourceSpec.slice(0, at);
   const ref = at === -1 ? "" : sourceSpec.slice(at + 1);
@@ -96,6 +103,10 @@ export AI_HARNESS_SKILLS_CMD="node $MOCK"
 export MOCK_SKILLS_LOG="$HOME_DIR/mock.log"
 export AI_HARNESS_RECORD_DIR="$HOME_DIR/.ai-harness"
 export AI_HARNESS_SKILL_LOCK="$HOME_DIR/.agents/.skill-lock.json"
+unset MOCK_FAIL_REPO || true
+unset MOCK_FAIL_CODE || true
+unset AI_HARNESS_FAKE_PLATFORM || true
+unset AI_HARNESS_NPX_PROBE || true
 
 # --- preview only (no install) ---
 out="$(bash "$ROOT/community.sh" --preview)"
@@ -127,6 +138,7 @@ record="$(cat "$AI_HARNESS_RECORD_DIR/community-skills-record.json")"
 assert_contains "record has installer version" '"version": "1.13.1"' "$record"
 assert_contains "record has mattpocock revision" "d1478fcb140db0b93c0c8df17bcfd311844749d0" "$record"
 assert_contains "record embeds skillsCliLock" '"skillsCliLock"' "$record"
+assert_contains "successful record status is ok" '"status": "ok"' "$record"
 
 # First call should pin mattpocock SHA and include --skill tdd and -g
 first_call="$(sed -n '1p' "$MOCK_SKILLS_LOG")"
@@ -146,6 +158,94 @@ else
   echo "ok - invalid revision should fail"
 fi
 assert_contains "invalid revision error mentions SHA" "40-char commit SHA" "$(cat "$HOME_DIR/bad.err")"
+
+# --- partial failure still writes a record (24+) ---
+: > "$MOCK_SKILLS_LOG"
+rm -f "$AI_HARNESS_RECORD_DIR/community-skills-record.json"
+export MOCK_FAIL_REPO="vercel-labs/agent-skills"
+export MOCK_FAIL_CODE=7
+set +e
+bash "$ROOT/community.sh" --yes >/dev/null 2>"$HOME_DIR/partial.err"
+partial_rc=$?
+set -e
+assert_eq "partial failure exits non-zero" "7" "$partial_rc"
+assert_file "partial failure still writes harness record" "$AI_HARNESS_RECORD_DIR/community-skills-record.json"
+partial_record="$(cat "$AI_HARNESS_RECORD_DIR/community-skills-record.json")"
+assert_contains "partial failure status" '"status": "partial-failure"' "$partial_record"
+assert_contains "partial failure kept successful source" "mattpocock/skills" "$partial_record"
+assert_contains "partial failure names failed source" "vercel-labs/agent-skills" "$partial_record"
+assert_contains "partial failure records exitCode" '"exitCode": 7' "$partial_record"
+# Only the first source should have completed before the failure.
+partial_calls="$(wc -l < "$MOCK_SKILLS_LOG" | tr -d ' ')"
+assert_eq "partial failure stops after failing source" "2" "$partial_calls"
+unset MOCK_FAIL_REPO
+unset MOCK_FAIL_CODE
+
+# --- win32 prefers npx.cmd without shell:true (offline PATH stub) ---
+BIN_DIR="$HOME_DIR/win-bin"
+mkdir -p "$BIN_DIR"
+PROBE_LOG="$HOME_DIR/npx-probe.log"
+cat > "$BIN_DIR/npx.cmd" <<'STUB'
+#!/usr/bin/env bash
+# Pretend Windows npx.cmd; write argv and emit a minimal lock for community.sh.
+echo "npx.cmd:$*" >> "${AI_HARNESS_NPX_STUB_LOG}"
+mkdir -p "$(dirname "$AI_HARNESS_SKILL_LOCK")"
+if [ ! -f "$AI_HARNESS_SKILL_LOCK" ]; then
+  printf '%s\n' '{"version":3,"dismissed":{},"skills":{}}' > "$AI_HARNESS_SKILL_LOCK"
+fi
+exit 0
+STUB
+chmod +x "$BIN_DIR/npx.cmd"
+# Ensure a bare `npx` is not chosen first on the fake win32 path.
+rm -f "$BIN_DIR/npx"
+
+ONE_SRC="$HOME_DIR/one-source.manifest.json"
+cat > "$ONE_SRC" <<'EOF'
+{
+  "schemaVersion": 1,
+  "installer": { "npmPackage": "skills", "version": "1.13.1", "notes": [] },
+  "scope": "global",
+  "agents": ["cursor"],
+  "sources": [
+    {
+      "repository": "vuejs-ai/skills",
+      "url": "https://github.com/vuejs-ai/skills",
+      "revision": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+      "tag": null,
+      "license": "MIT",
+      "skills": ["vue-best-practices"]
+    }
+  ]
+}
+EOF
+
+: > "$HOME_DIR/npx-stub.log"
+# Clear override so community.sh uses the npx candidate path.
+unset AI_HARNESS_SKILLS_CMD || true
+NODE_BIN_DIR="$(cd "$(dirname "$(command -v node)")" && pwd)"
+# Put the stub first, but keep the real node (and a few system bins) available.
+export PATH="$BIN_DIR:$NODE_BIN_DIR:/usr/bin:/bin"
+export AI_HARNESS_FAKE_PLATFORM=win32
+export AI_HARNESS_NPX_PROBE="$PROBE_LOG"
+export AI_HARNESS_NPX_STUB_LOG="$HOME_DIR/npx-stub.log"
+export AI_HARNESS_COMMUNITY_MANIFEST="$ONE_SRC"
+rm -f "$AI_HARNESS_RECORD_DIR/community-skills-record.json" "$PROBE_LOG"
+set +e
+bash "$ROOT/community.sh" --yes >/dev/null 2>"$HOME_DIR/win.err"
+win_rc=$?
+set -e
+assert_eq "win32 stub path exits zero" "0" "$win_rc"
+assert_file "win32 path wrote stub log" "$HOME_DIR/npx-stub.log"
+assert_contains "win32 path invoked npx.cmd stub" "npx.cmd:" "$(cat "$HOME_DIR/npx-stub.log")"
+assert_file "win32 path wrote harness record" "$AI_HARNESS_RECORD_DIR/community-skills-record.json"
+if [ -f "$PROBE_LOG" ]; then
+  assert_contains "win32 probe selected npx.cmd" '"bin":"npx.cmd"' "$(tr -d ' ' < "$PROBE_LOG")"
+else
+  FAIL=$((FAIL + 1))
+  echo "not ok - win32 probe log missing" >&2
+  echo "---- win.err ----" >&2
+  cat "$HOME_DIR/win.err" >&2 || true
+fi
 
 echo
 echo "Passed: $PASS  Failed: $FAIL"

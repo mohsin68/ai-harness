@@ -42,10 +42,12 @@ bash community.sh --preview # plan only
 bash community.sh --yes     # skip the harness confirmation (skills CLI still gets -y)
 ```
 
-After a successful install:
+After install (including a partial failure):
 
 - `~/.agents/.skill-lock.json` — skills CLI lock with per-skill `commit` / `ref` / `source`
-- `~/.ai-harness/community-skills-record.json` — harness summary of what this script installed
+- `~/.ai-harness/community-skills-record.json` — harness summary of what this script
+  actually installed (`status` is `ok`, `partial-failure`, or `failed`; successful
+  sources are in `installLog`, and a failing source is in `failedSource`)
 
 ## Update
 
