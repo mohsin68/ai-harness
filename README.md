@@ -20,13 +20,15 @@ plain Markdown files, and only `MODELS.md` talks about models.
 ## Install
 
 Needs bash, git and Node. Supported in CI: Linux and macOS. Windows Git Bash / WSL may
-work but is outside the tested support boundary.
+work but is outside the tested support boundary. Native Windows / Git Bash:
+`community.sh` runs `node npx-cli.js`, not `npx.cmd`, but has **not** been verified on a real
+Windows machine yet — see [COMMUNITY.md](COMMUNITY.md).
 
     git clone https://github.com/mohsin68/ai-harness ~/ai-harness
     cd ~/ai-harness
     bash install.sh --dry-run   # show what would be created, updated, or preserved
     bash install.sh             # install managed rules, skills and subagents
-    bash community.sh           # optional community skills; asks before installing
+    bash community.sh           # optional third-party skills from the pinned manifest; previews, then asks
 
 `install.sh` tracks paths it owns in `~/.ai-harness/managed-files`, with a
 checksum of what it last installed. Re-running is safe:
@@ -77,7 +79,9 @@ account-synced Cursor User Rules, also paste `global/AGENTS.md` into Customize �
 | Learn React from Vue | `vue-to-react` |
 | Switch tools mid-task | `handoff`* |
 
-\* Community skill, installed by `community.sh`.
+\* Third-party community skill from `community-skills.manifest.json`, installed by
+`community.sh` (not first-party content under `global/skills/`). See [COMMUNITY.md](COMMUNITY.md)
+for pins, preview/install, update, and remove.
 
 Subagents: `explorer` (maps code) and `reviewer` (reviews a diff in a clean context).
 `feature-workflow` is the optional explorer → implementer → independent reviewer path and the
@@ -97,7 +101,8 @@ Read any skill before installing it: skills run with your agent's permissions.
 `community.sh` installs from, and does not copy:
 [mattpocock/skills](https://github.com/mattpocock/skills),
 [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) and
-[vuejs-ai/skills](https://github.com/vuejs-ai/skills). Each has its own license.
+[vuejs-ai/skills](https://github.com/vuejs-ai/skills). Revisions and licenses are
+recorded in `community-skills.manifest.json`.
 
 ## License
 
