@@ -17,8 +17,23 @@ Needs bash, git and Node (Windows: Git Bash or WSL).
 
     git clone https://github.com/mohsin68/ai-harness ~/ai-harness
     cd ~/ai-harness
-    bash install.sh      # copies rules, skills and subagents; backs up what it replaces
-    bash community.sh    # optional community skills; asks before installing
+    bash install.sh --dry-run   # show what would be created, updated, or preserved
+    bash install.sh             # install managed rules, skills and subagents
+    bash community.sh           # optional community skills; asks before installing
+
+`install.sh` tracks paths it owns in `~/.ai-harness/managed-files`. Re-running is
+safe: unchanged managed files are skipped, and files you already have that differ
+from the harness (for example a personal `~/.claude/CLAUDE.md`) are left alone and
+reported as preserved. Only managed files are updated; before an update they are
+copied under `~/.ai-harness-backup/<stamp>/`.
+
+    bash install.sh --uninstall          # remove managed files only
+    bash install.sh --list-backups       # list backup stamps
+    bash install.sh --restore <stamp>    # copy a backup stamp back into $HOME
+
+Older installs that had no manifest still upgrade cleanly: identical harness
+files are claimed as managed without a new backup. If a previous run moved your
+own rules aside, look under `~/.ai-harness-backup/`.
 
 For each project:
 
