@@ -45,6 +45,7 @@ setup_mutable_harness() {
   mkdir -p "$work/harness"
   cp "$root/install.sh" "$work/harness/install.sh"
   cp -R "$root/global" "$work/harness/global"
+  cp -R "$root/adapters" "$work/harness/adapters"
   install_sh="$work/harness/install.sh"
 }
 
@@ -53,14 +54,19 @@ out="$(bash "$install_sh")"
 assert_contains "$out" "create  $HOME/.claude/CLAUDE.md"
 assert_file "$HOME/.claude/CLAUDE.md"
 assert_file "$HOME/.codex/AGENTS.md"
+assert_file "$HOME/.cursor/rules/ai-harness.mdc"
 assert_dir "$HOME/.claude/skills/ship-feature"
 assert_dir "$HOME/.agents/skills/ship-feature"
+assert_dir "$HOME/.cursor/skills/ship-feature"
 assert_file "$HOME/.claude/agents/explorer.md"
 assert_file "$HOME/.cursor/agents/explorer.md"
 assert_file "$HOME/.codex/agents/explorer.toml"
 assert_file "$HOME/.ai-harness/managed-files"
 manifest_has '.claude/CLAUDE.md' || fail 'manifest missing CLAUDE.md'
 grep -q $'\t' "$HOME/.ai-harness/managed-files" || fail 'manifest should record checksums'
+if grep -q '^sandbox_mode' "$HOME/.codex/agents/explorer.toml"; then
+  fail 'codex agent still contains sandbox_mode'
+fi
 pass 'fresh install'
 
 # --- 2. Second install is clean (no backups, skips) --------------------------
@@ -260,11 +266,21 @@ cp "$root/tests/fixtures/pre-manifest-install.sh" "$work/harness/install-old.sh"
 bash "$work/harness/install-old.sh" >/dev/null
 assert_missing "$HOME/.ai-harness/managed-files"
 assert_file "$HOME/.claude/agents/reviewer.md"
+# Old Codex TOML (sandbox_mode) must be treated as pristine, not a user edit.
+assert_contains "$(cat "$HOME/.codex/agents/explorer.toml")" 'sandbox_mode'
 # Change harness source; leave pristine.sha256 (and on-disk copy) at the old hash.
 printf '\n# upstream change\n' >>"$work/harness/global/agents/reviewer.md"
 out="$(bash "$work/harness/install.sh")"
 assert_contains "$out" "update  $HOME/.claude/agents/reviewer.md"
 grep -q 'upstream change' "$HOME/.claude/agents/reviewer.md" || fail 'pre-manifest copy was not updated'
+# Untouched older Codex agent packaging must update to the adapter TOML.
+assert_contains "$out" "update  $HOME/.codex/agents/explorer.toml"
+if grep -q '^sandbox_mode' "$HOME/.codex/agents/explorer.toml"; then
+  fail 'legacy codex toml was preserved as if user-edited'
+fi
+# Pre-manifest Cursor agent was raw Markdown; adapter rewrite should update it.
+assert_contains "$out" "update  $HOME/.cursor/agents/explorer.md"
+assert_contains "$(cat "$HOME/.cursor/agents/explorer.md")" 'readonly: true'
 pass 'pre-manifest pristine upgrade'
 
 # --- 15. list-backups and help -----------------------------------------------
