@@ -1,0 +1,54 @@
+# Non-blocking reminder when a PR has none of the release-note labels.
+name: PR labels
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  remind:
+    name: Changelog label reminder
+    runs-on: ubuntu-latest
+    steps:
+      - name: Warn if no release-note label
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Soft check only: always exit 0 so this never blocks merge.
+          labels="$(gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name')"
+          needed='breaking feature bug docs skip-changelog'
+          found=0
+          while IFS= read -r label; do
+            [ -n "$label" ] || continue
+            for n in $needed; do
+              if [ "$label" = "$n" ]; then
+                found=1
+                break
+              fi
+            done
+            [ "$found" -eq 1 ] && break
+          done <<EOF
+          $labels
+          EOF
+
+          if [ "$found" -eq 1 ]; then
+            echo "PR has a release-note label (or skip-changelog)."
+            exit 0
+          fi
+
+          echo "::warning::No release-note label on this PR. Add one of: breaking, feature, bug, docs (or skip-changelog). See CONTRIBUTING.md#releases-and-versioning"
+          # Best-effort comment; ignore failures so the job stays green.
+          body='**Changelog label reminder (non-blocking):** this PR has none of `breaking`, `feature`, `bug`, `docs`, or `skip-changelog`. Please add one so generated release notes stay categorized. See [Releases and versioning](https://github.com/mohsin68/ai-harness/blob/main/CONTRIBUTING.md#releases-and-versioning).'
+          if gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments" \
+            --jq '.[].body' 2>/dev/null | grep -Fq 'Changelog label reminder'; then
+            echo "Reminder comment already present."
+          else
+            gh pr comment "${{ github.event.pull_request.number }}" --body "$body" || true
+          fi
+          exit 0

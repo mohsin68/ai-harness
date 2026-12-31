@@ -107,3 +107,5 @@ recorded in `community-skills.manifest.json`.
 ## License
 
 MIT. See [LICENSE](LICENSE). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+For how versions are bumped, labeled, and tagged, see
+[Releases and versioning](CONTRIBUTING.md#releases-and-versioning).

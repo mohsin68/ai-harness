@@ -1,0 +1,91 @@
+# Create a GitHub Release for tags matching v*.*.* (semver, with optional pre-release).
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Test and publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Validate tag is semver
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          # vMAJOR.MINOR.PATCH with optional pre-release / build metadata
+          # (e.g. v1.0.0, v0.2.0-rc.1, v1.2.3+build.4)
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag '$TAG' is not valid semver (expected vX.Y.Z with optional pre-release/build)" >&2
+            exit 1
+          fi
+          echo "TAG=$TAG" >>"$GITHUB_ENV"
+          if [[ "$TAG" == *-* ]]; then
+            prerelease=true
+          else
+            prerelease=false
+          fi
+          echo "PRERELEASE=$prerelease" >>"$GITHUB_ENV"
+          echo "Validated $TAG (prerelease=$prerelease)"
+
+      - name: Shell syntax (all *.sh, including tests/fixtures)
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r script; do
+            [ -n "$script" ] || continue
+            echo "bash -n $script"
+            bash -n "$script"
+            count=$((count + 1))
+          done <<EOF
+          $(find . -type f -name '*.sh' ! -path './.git/*' | sort)
+          EOF
+          [ "$count" -gt 0 ] || { echo "no scripts found" >&2; exit 1; }
+          echo "syntax ok ($count scripts)"
+
+      - name: Run tests under tests/ (same discovery as ci.yml, plus community-skills.test.sh)
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r t; do
+            [ -n "$t" ] || continue
+            echo "== bash $t"
+            bash "$t"
+            count=$((count + 1))
+          done <<EOF
+          $(find tests -maxdepth 1 -type f -name '*-test.sh' | sort)
+          EOF
+          if [ -f tests/community-skills.test.sh ]; then
+            echo "== bash tests/community-skills.test.sh"
+            bash tests/community-skills.test.sh
+            count=$((count + 1))
+          fi
+          [ "$count" -gt 0 ] || { echo "no test scripts found" >&2; exit 1; }
+          echo "all tests passed ($count file(s))"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(release create "$TAG" --generate-notes --verify-tag --title "$TAG")
+          if [ "$PRERELEASE" = true ]; then
+            args+=(--prerelease)
+          fi
+          gh "${args[@]}"
